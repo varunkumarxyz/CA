@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bank Statement Extractor — PDF/Photo to Excel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #e8f0fe 0%, #d4e0f7 100%);
+    min-height: 100vh;
+    padding: 20px;
+}
+.container {
+    max-width: 1300px;
+    margin: 0 auto;
+    background: white;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(26,35,126,0.15);
+    overflow: hidden;
+}
+.header {
+    background: linear-gradient(135deg, #1a237e 0%, #283593 100%);
+    padding: 22px 30px;
+    color: white;
+}
+.header h1 { font-size: 22px; font-weight: 700; display:flex; align-items:center; gap:10px; }
+.header p { opacity:.85; margin-top:4px; font-size:13px; }
+
+.main-content { display:flex; gap:20px; padding:25px; flex-wrap:wrap; }
+.left-panel { flex:0 0 320px; min-width:280px; }
+.right-panel { flex:1; min-width:400px; }
+
+.card {
+    background:#f8f9fa; border-radius:12px; padding:18px 20px; margin-bottom:16px;
+    border:1px solid #e9ecef; transition:all .3s;
+}
+.card:hover { border-color:#1a237e; box-shadow:0 4px 12px rgba(26,35,126,0.08); }
+.card-title { font-size:14px; font-weight:600; color:#1a237e; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+
+.file-upload-area {
+    display:block; border:2px dashed #b0bec5; border-radius:10px; padding:28px 18px;
+    text-align:center; cursor:pointer; transition:all .3s; background:white;
+}
+.file-upload-area:hover, .file-upload-area.dragover { border-color:#1a237e; background:#f0f4ff; }
+.file-upload-area .icon { font-size:42px; display:block; margin-bottom:8px; }
+.file-upload-area p { color:#666; font-size:13px; }
+.file-upload-area .file-name { color:#1a237e; font-weight:600; margin-top:6px; word-break:break-all; font-size:12px; }
+
+.visually-hidden-input { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+
+.btn {
+    padding:10px 18px; border:none; border-radius:8px; font-size:13px; font-weight:600;
+    cursor:pointer; transition:all .3s; display:inline-flex; align-items:center; gap:6px;
+}
+.btn-primary { background:#1a237e; color:white; }
+.btn-primary:hover:not(:disabled) { background:#283593; transform:translateY(-2px); box-shadow:0 4px 12px rgba(26,35,126,0.3); }
+.btn-success { background:#2e7d32; color:white; }
+.btn-success:hover:not(:disabled) { background:#388e3c; transform:translateY(-2px); box-shadow:0 4px 12px rgba(46,125,50,0.3); }
+.btn-success:disabled { background:#a5d6a7; cursor:not-allowed; transform:none; }
+.btn-danger { background:#c62828; color:white; }
+.btn-danger:hover { background:#d32f2f; transform:translateY(-2px); }
+.btn-outline { background:transparent; border:2px solid #1a237e; color:#1a237e; }
+.btn-outline:hover { background:#1a237e; color:white; }
+.btn-group { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+.btn-group .btn { flex:1; justify-content:center; min-width:90px; }
+
+select, input[type="text"], input[type="password"] {
+    width:100%; padding:10px 14px; border:2px solid #e9ecef; border-radius:8px;
+    font-size:14px; background:white; font-family:inherit;
+}
+select:focus, input[type="text"]:focus { border-color:#1a237e; outline:none; box-shadow:0 0 0 3px rgba(26,35,126,0.1); }
+
+.progress-container { margin-top:12px; }
+.progress-bar { width:100%; height:8px; background:#e9ecef; border-radius:4px; overflow:hidden; }
+.progress-fill { height:100%; background:linear-gradient(90deg,#1a237e,#283593); width:0%; transition:width .3s ease; border-radius:4px; }
+.status-text { font-size:12px; color:#666; margin-top:6px; text-align:center; }
+
+.stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.stat-item { background:white; padding:10px 12px; border-radius:8px; text-align:center; }
+.stat-item .label { font-size:11px; color:#999; text-transform:uppercase; }
+.stat-item .value { font-size:15px; font-weight:700; color:#1a237e; margin-top:2px; }
+
+.table-container { background:white; border-radius:12px; overflow:auto; border:1px solid #e9ecef; max-height:560px; }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+thead { background:#f8f9fa; position:sticky; top:0; z-index:10; }
+th { padding:11px 13px; text-align:left; font-weight:600; color:#1a237e; border-bottom:2px solid #e9ecef; white-space:nowrap; }
+td { padding:9px 13px; border-bottom:1px solid #f1f3f5; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+td[contenteditable="true"] { cursor:text; }
+td[contenteditable="true"]:focus { background:#f0f4ff; outline:2px solid #1a237e; outline-offset:-2px; white-space:normal; }
+tr:hover td { background:#f8f9fa; }
+.row-delete { background:none; border:none; color:#c62828; cursor:pointer; font-size:14px; padding:2px 6px; border-radius:4px; }
+.row-delete:hover { background:#ffcdd2; }
+
+.empty-state { text-align:center; padding:40px 20px; color:#999; }
+.empty-state .icon { font-size:44px; display:block; margin-bottom:10px; }
+
+.toast {
+    position:fixed; bottom:30px; right:30px; background:#1a237e; color:white;
+    padding:15px 25px; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,0.2);
+    transform:translateY(100px); opacity:0; transition:all .4s ease; z-index:2000;
+    max-width:380px; font-size:14px;
+}
+.toast.show { transform:translateY(0); opacity:1; }
+.toast.success { background:#2e7d32; }
+.toast.error { background:#c62828; }
+
+.modal {
+    display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+    background:rgba(0,0,0,0.5); z-index:3000; align-items:center; justify-content:center;
+}
+.modal.active { display:flex; }
+.modal-content {
+    background:white; border-radius:16px; padding:26px; max-width:400px; width:90%;
+    box-shadow:0 20px 60px rgba(0,0,0,0.3);
+}
+.modal-title { font-size:17px; font-weight:700; color:#1a237e; margin-bottom:6px; display:flex; align-items:center; gap:8px; }
+.modal-msg { font-size:13px; color:#666; margin-bottom:14px; }
+.modal-footer { display:flex; gap:10px; margin-top:18px; justify-content:flex-end; }
+
+@media (max-width:768px) {
+    .main-content { flex-direction:column; padding:15px; }
+    .left-panel { flex:1; min-width:0; }
+    .right-panel { min-width:0; }
+    .header h1 { font-size:18px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>🏦 Bank Statement Extractor</h1>
+        <p>Upload a password-protected PDF or a photo of a statement — get an editable table and an Excel download</p>
+    </div>
+
+    <div class="main-content">
+        <div class="left-panel">
+            <div class="card">
+                <div class="card-title">📁 Bank Statement File</div>
+                <label class="file-upload-area" id="bankDropZone" for="bankFileInput">
+                    <span class="icon">🏦</span>
+                    <p>Click or drag &amp; drop a PDF or photo here</p>
+                    <div class="file-name" id="bankFileName">No file selected yet</div>
+                </label>
+                <input type="file" id="bankFileInput" class="visually-hidden-input" accept="application/pdf,.pdf,image/*" multiple>
+                <div class="btn-group">
+                    <button class="btn btn-danger" id="bankClearBtn" style="width:100%;">🗑️ Clear All</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">🏛️ PDF Date Format (text-based PDFs only)</div>
+                <select id="bankFormat">
+                    <option value="generic">Generic (Auto-detect)</option>
+                    <option value="icici">ICICI Bank (DD-MM-YYYY)</option>
+                    <option value="hdfc">HDFC Bank (DD/MM/YY or YYYY)</option>
+                    <option value="sbi">SBI (DD Mon YYYY)</option>
+                    <option value="axis">Axis Bank (DD-MM-YYYY)</option>
+                    <option value="kotak">Kotak Mahindra (DD/MM/YYYY)</option>
+                    <option value="yesbank">Yes Bank (DD-MM-YYYY)</option>
+                </select>
+                <p style="font-size:11px; color:#999; margin-top:8px;">If the PDF is a scanned image (not selectable text), it's read the same way as a photo — this setting is ignored.</p>
+            </div>
+
+            <div class="card">
+                <div class="card-title">📊 Statistics</div>
+                <div class="stats-grid">
+                    <div class="stat-item"><div class="label">Transactions</div><div class="value" id="bankTotalCount">0</div></div>
+                    <div class="stat-item"><div class="label">Total Debit</div><div class="value" id="bankTotalDebit">₹0</div></div>
+                    <div class="stat-item"><div class="label">Total Credit</div><div class="value" id="bankTotalCredit">₹0</div></div>
+                    <div class="stat-item"><div class="label">Net</div><div class="value" id="bankNet">₹0</div></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">🎯 Export</div>
+                <button class="btn btn-success" id="bankExportBtn" disabled style="width:100%;">📊 Export to Excel</button>
+                <div class="progress-container">
+                    <div class="progress-bar"><div class="progress-fill" id="bankProgressFill"></div></div>
+                    <div class="status-text" id="bankStatusText">✅ Ready — add a PDF or photo statement to begin</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="color:#1a237e; font-size:16px;">📋 Transaction Preview</h3>
+                <span style="background:#1a237e; color:white; padding:4px 14px; border-radius:20px; font-size:13px;" id="bankCountBadge">0 transactions</span>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>S.No</th>
+                            <th>Date</th>
+                            <th>Description</th>
+                            <th style="text-align:right;">Amount (₹)</th>
+                            <th>Dr/Cr</th>
+                            <th style="text-align:right;">Balance (₹)</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="bankBody">
+                        <tr><td colspan="7"><div class="empty-state"><span class="icon">📭</span><p>No transactions loaded yet</p></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p style="font-size:12px; color:#999; margin-top:10px;">Tip: click any cell to correct a misread value before exporting. Rows are auto-detected — always double check totals against your actual statement before relying on this for filing or reconciliation.</p>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="pdfPasswordModal">
+    <div class="modal-content">
+        <div class="modal-title">🔒 Password Protected PDF</div>
+        <div class="modal-msg" id="pdfPasswordMsg">This PDF is password protected. Enter the password to continue.</div>
+        <input type="password" id="pdfPasswordInput" placeholder="PDF password" autocomplete="off">
+        <div class="modal-footer">
+            <button class="btn btn-outline" id="pdfPasswordCancelBtn">Skip this file</button>
+            <button class="btn btn-primary" id="pdfPasswordUnlockBtn">Unlock</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   SHARED HELPERS
+========================================================= */
+const toast = document.getElementById('toast');
+let toastTimer = null;
+function showToast(msg, type) {
+    toast.textContent = msg;
+    toast.className = 'toast show' + (type ? ' ' + type : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.className = 'toast'; }, 3400);
+}
+function fmtMoney(n) {
+    if (n === null || n === undefined || n === '' || isNaN(n)) return '';
+    return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s == null ? '' : String(s);
+    return d.innerHTML;
+}
+function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(new Error('Could not read file'));
+        reader.readAsDataURL(file);
+    });
+}
+
+function askPdfPassword(reason) {
+    return new Promise((resolve) => {
+        const modal = document.getElementById('pdfPasswordModal');
+        const input = document.getElementById('pdfPasswordInput');
+        const msg = document.getElementById('pdfPasswordMsg');
+        const unlockBtn = document.getElementById('pdfPasswordUnlockBtn');
+        const cancelBtn = document.getElementById('pdfPasswordCancelBtn');
+
+        msg.textContent = reason === 2
+            ? '❌ Incorrect password — please try again.'
+            : 'This PDF is password protected. Enter the password to continue.';
+        input.value = '';
+        modal.classList.add('active');
+        setTimeout(() => input.focus(), 50);
+
+        function cleanup(value) {
+            modal.classList.remove('active');
+            unlockBtn.removeEventListener('click', onUnlock);
+            cancelBtn.removeEventListener('click', onCancel);
+            input.removeEventListener('keydown', onKeydown);
+            resolve(value);
+        }
+        function onUnlock() { cleanup(input.value); }
+        function onCancel() { cleanup(null); }
+        function onKeydown(e) { if (e.key === 'Enter') cleanup(input.value); }
+
+        unlockBtn.addEventListener('click', onUnlock);
+        cancelBtn.addEventListener('click', onCancel);
+        input.addEventListener('keydown', onKeydown);
+    });
+}
+
+function loadPdfWithPassword(buffer) {
+    return new Promise((resolve, reject) => {
+        const loadingTask = pdfjsLib.getDocument({ data: buffer });
+        let cancelled = false;
+        loadingTask.onPassword = async (updatePassword, reason) => {
+            const pwd = await askPdfPassword(reason);
+            if (pwd === null || pwd === '') {
+                cancelled = true;
+                try { loadingTask.destroy(); } catch (e) {}
+                reject(new Error('This PDF is password protected and no password was entered.'));
+                return;
+            }
+            updatePassword(pwd);
+        };
+        loadingTask.promise.then(resolve).catch((err) => {
+            if (!cancelled) reject(err);
+        });
+    });
+}
+
+// FIX: max_tokens raised from 1500 -> 4096. A single statement page/photo can list
+// 15-20+ transactions; at 1500 tokens the JSON array was getting cut off mid-object
+// on busier pages, which made JSON.parse throw and silently drop the whole page.
+async function callClaudeVision(base64, mediaType, prompt) {
+    let response;
+    try {
+        response = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                model: 'claude-sonnet-4-6',
+                max_tokens: 4096,
+                messages: [{
+                    role: 'user',
+                    content: [
+                        { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+                        { type: 'text', text: prompt }
+                    ]
+                }]
+            })
+        });
+    } catch (networkErr) {
+        throw new Error('Could not reach the AI reading service. This feature only works while running inside the Claude.ai chat — it will not work if you open the downloaded file directly in your own browser.');
+    }
+    if (!response.ok) throw new Error('API error ' + response.status);
+    const data = await response.json();
+    const textBlock = (data.content || []).find(b => b.type === 'text');
+    if (!textBlock) throw new Error('No response from vision model');
+    const clean = textBlock.text.replace(/```json|```/g, '').trim();
+    return JSON.parse(clean);
+}
+
+/* =========================================================
+   BANK STATEMENT MODULE
+========================================================= */
+(function () {
+    let rows = []; // {date, name, amount, drcr, balance}
+    let pdfWorkerReady = false;
+
+    function ensurePdfWorker() {
+        if (pdfWorkerReady) return;
+        if (typeof pdfjsLib === 'undefined') throw new Error('PDF library did not load — check your internet connection and reload the page');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        pdfWorkerReady = true;
+    }
+
+    const BANK_DATE_PATTERNS = {
+        generic: '\\d{1,2}[\\/\\-]\\d{1,2}[\\/\\-]\\d{2,4}',
+        icici:   '\\d{2}-\\d{2}-\\d{4}',
+        hdfc:    '\\d{2}\\/\\d{2}\\/\\d{2,4}',
+        sbi:     '\\d{1,2}\\s[A-Za-z]{3}\\s\\d{4}',
+        axis:    '\\d{2}-\\d{2}-\\d{4}',
+        kotak:   '\\d{2}\\/\\d{2}\\/\\d{4}',
+        yesbank: '\\d{2}-\\d{2}-\\d{4}'
+    };
+    const AMOUNT_PATTERN = '[\\d,]+\\.\\d{1,2}';
+
+    const fileInput = document.getElementById('bankFileInput');
+    const dropZone = document.getElementById('bankDropZone');
+    const fileNameEl = document.getElementById('bankFileName');
+    const clearBtn = document.getElementById('bankClearBtn');
+    const exportBtn = document.getElementById('bankExportBtn');
+    const bankFormatSelect = document.getElementById('bankFormat');
+    const progressFill = document.getElementById('bankProgressFill');
+    const statusText = document.getElementById('bankStatusText');
+    const body = document.getElementById('bankBody');
+    const countBadge = document.getElementById('bankCountBadge');
+
+    function setStatus(t) { statusText.textContent = t; }
+    function setProgress(p) { progressFill.style.width = p + '%'; }
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) handleFiles(e.target.files);
+        e.target.value = '';
+    });
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) handleFiles(e.dataTransfer.files);
+    });
+
+    clearBtn.addEventListener('click', () => {
+        rows = [];
+        fileNameEl.textContent = 'No file selected yet';
+        exportBtn.disabled = true;
+        setProgress(0);
+        setStatus('✅ Ready — add a PDF or photo statement to begin');
+        render();
+        showToast('Cleared', 'success');
+    });
+
+    async function loadPdfDocument(file) {
+        ensurePdfWorker();
+        const buffer = await file.arrayBuffer();
+        return await loadPdfWithPassword(buffer);
+    }
+
+    async function extractPdfLines(pdf) {
+        const allLines = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+            const page = await pdf.getPage(p);
+            const content = await page.getTextContent();
+            // FIX: bucket y-coordinates to the nearest 2px instead of rounding to the
+            // nearest integer. Some PDF renderers place items in the same visual row
+            // at slightly different baselines (e.g. 401.3 vs 402.8), which used to
+            // split one transaction line into two half-lines and made both halves
+            // fail to match (no date+amount together on either half).
+            const rowsByY = {};
+            content.items.forEach(item => {
+                const yBucket = Math.round(item.transform[5] / 2) * 2;
+                if (!rowsByY[yBucket]) rowsByY[yBucket] = [];
+                rowsByY[yBucket].push({ x: item.transform[4], str: item.str });
+            });
+            const sortedY = Object.keys(rowsByY).map(Number).sort((a, b) => b - a);
+            sortedY.forEach(y => {
+                const line = rowsByY[y].sort((a, b) => a.x - b.x).map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+                if (line) allLines.push(line);
+            });
+        }
+        return allLines;
+    }
+
+    function parsePdfLines(lines, datePatternStr) {
+        const dateRe = new RegExp(datePatternStr);
+        const amountRe = new RegExp(AMOUNT_PATTERN, 'g');
+        const results = [];
+        lines.forEach(line => {
+            const dateMatch = line.match(dateRe);
+            if (!dateMatch) return;
+            const amounts = line.match(amountRe);
+            if (!amounts || amounts.length === 0) return;
+            const toNum = s => parseFloat(s.replace(/,/g, ''));
+
+            const isCredit = /\bCR\b|credit|deposit|salary|refund/i.test(line);
+            const isDebit = /\bDR\b|debit|withdraw|purchase|payment/i.test(line);
+            const drcr = isCredit && !isDebit ? 'CR' : 'DR';
+
+            // FIX: old logic always took "second-to-last number" as the amount and
+            // assumed the last was the balance. On 3-column statements (separate
+            // Withdrawal / Deposit columns, e.g. SBI, PNB) the non-applicable side
+            // often prints "0.00" rather than being blank, so there can be THREE
+            // numbers on the line (debit, credit, balance) and the old rule could
+            // grab a 0.00 or the balance instead of the real transaction amount.
+            // New logic: last number = balance; among the remaining numbers, prefer
+            // the last non-zero one (that's the actual debit or credit amount).
+            let amount = 0, balance = null;
+            const nums = amounts.map(toNum);
+            if (nums.length === 1) {
+                amount = nums[0];
+            } else {
+                balance = nums[nums.length - 1];
+                const candidates = nums.slice(0, -1);
+                const nonZero = candidates.filter(n => n > 0);
+                amount = nonZero.length ? nonZero[nonZero.length - 1] : candidates[candidates.length - 1];
+            }
+
+            let name = line.replace(dateMatch[0], '');
+            amounts.forEach(a => { name = name.replace(a, ''); });
+            name = name.replace(/\bDR\b|\bCR\b/gi, '').replace(/\s+/g, ' ').trim();
+            if (name.length > 100) name = name.slice(0, 100) + '…';
+
+            results.push({ date: dateMatch[0], name: name || '(no description found)', amount: amount || 0, drcr, balance });
+        });
+        return results;
+    }
+
+    const BANK_ROW_PROMPT = `Look at this bank statement image and extract EVERY visible transaction row as strict JSON only, no markdown fences, no commentary. Return a JSON array like:
+[
+  { "date": string, "name": string (payee/narration/description), "amount": string (number only, no currency symbol), "drcr": "DR" or "CR", "balance": string (running balance after this transaction, number only, or "" if not visible) }
+]
+Use "DR" for debits/withdrawals and "CR" for credits/deposits. Read carefully — do not skip rows even if the page is long, and do not merge two different transactions into one row. Return ONLY the JSON array, and an empty array [] if no transactions are visible.`;
+
+    async function extractFromImageBase64(base64, mediaType) {
+        const result = await callClaudeVision(base64, mediaType, BANK_ROW_PROMPT);
+        return Array.isArray(result) ? result : [];
+    }
+
+    async function extractFromImage(file) {
+        const base64 = await fileToBase64(file);
+        const mediaType = file.type || 'image/jpeg';
+        return extractFromImageBase64(base64, mediaType);
+    }
+
+    // Renders one PDF page to a PNG and runs it through the same AI reading path
+    // used for photos. This is the actual scanned-PDF fallback — a page with no
+    // selectable text (i.e. a scanned image saved as PDF) can't be parsed with
+    // regex, so it has to be read visually instead.
+    async function renderPdfPageToBase64(pdf, pageNum, scale) {
+        const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: scale || 2 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+        return canvas.toDataURL('image/png').split(',')[1];
+    }
+
+    async function extractPdfViaImages(pdf, onPageProgress) {
+        let allTx = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+            if (onPageProgress) onPageProgress(p, pdf.numPages);
+            const base64 = await renderPdfPageToBase64(pdf, p);
+            const tx = await extractFromImageBase64(base64, 'image/png');
+            allTx = allTx.concat(tx);
+        }
+        return allTx;
+    }
+
+    async function handleFiles(fileList) {
+        const files = Array.from(fileList).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf') || f.type.startsWith('image/'));
+        if (files.length === 0) {
+            showToast('Please add PDF or image files', 'error');
+            return;
+        }
+        fileNameEl.textContent = files.length + ' file(s) selected';
+        let processed = 0;
+
+        for (const file of files) {
+            setStatus('🔎 Reading ' + file.name + '…');
+            try {
+                let extracted = [];
+                if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                    const format = bankFormatSelect.value;
+                    const datePattern = BANK_DATE_PATTERNS[format] || BANK_DATE_PATTERNS.generic;
+                    const pdf = await loadPdfDocument(file);
+                    const lines = await extractPdfLines(pdf);
+                    extracted = parsePdfLines(lines, datePattern);
+                    if (extracted.length === 0) {
+                        // Real fallback: no selectable text matched (scanned PDF) —
+                        // render each page as an image and read it the same way a
+                        // photo is read.
+                        showToast('No selectable text found in ' + file.name + ' — reading it as a scanned document instead.', 'error');
+                        extracted = await extractPdfViaImages(pdf, (p, total) => {
+                            setStatus('🔎 Reading page ' + p + ' of ' + total + ' (' + file.name + ')…');
+                        });
+                    }
+                } else {
+                    extracted = await extractFromImage(file);
+                }
+                rows = rows.concat(extracted.map(t => Object.assign({}, t, {
+                    amount: parseFloat(String(t.amount).replace(/,/g, '')) || 0,
+                    balance: t.balance !== undefined && t.balance !== '' && t.balance !== null ? (parseFloat(String(t.balance).replace(/,/g, '')) || null) : null
+                })));
+                render();
+            } catch (err) {
+                console.error(err);
+                showToast('Could not read ' + file.name + ': ' + err.message, 'error');
+            }
+            processed++;
+            setProgress((processed / files.length) * 100);
+        }
+
+        if (rows.length === 0) {
+            setStatus('⚠️ No transactions detected — try a different bank format, or check the file quality');
+        } else {
+            setStatus('✅ Extracted ' + rows.length + ' transaction(s) — review before exporting');
+            exportBtn.disabled = false;
+        }
+        setTimeout(() => setProgress(0), 1200);
+    }
+
+    function render() {
+        if (rows.length === 0) {
+            body.innerHTML = `<tr><td colspan="7"><div class="empty-state"><span class="icon">📭</span><p>No transactions loaded yet</p></div></td></tr>`;
+            countBadge.textContent = '0 transactions';
+            updateStats();
+            return;
+        }
+        body.innerHTML = '';
+        rows.forEach((t, idx) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${idx + 1}</td>
+                <td contenteditable="true" data-field="date" data-idx="${idx}">${escapeHtml(t.date)}</td>
+                <td contenteditable="true" data-field="name" data-idx="${idx}" style="white-space:normal;">${escapeHtml(t.name)}</td>
+                <td contenteditable="true" data-field="amount" data-idx="${idx}" style="text-align:right;">${escapeHtml(fmtMoney(t.amount))}</td>
+                <td>
+                    <select data-field="drcr" data-idx="${idx}" style="width:auto; padding:4px 8px; font-size:12px;">
+                        <option value="DR" ${t.drcr === 'DR' ? 'selected' : ''}>DR</option>
+                        <option value="CR" ${t.drcr === 'CR' ? 'selected' : ''}>CR</option>
+                    </select>
+                </td>
+                <td contenteditable="true" data-field="balance" data-idx="${idx}" style="text-align:right;">${escapeHtml(t.balance !== null && t.balance !== undefined ? fmtMoney(t.balance) : '')}</td>
+                <td><button class="row-delete" data-idx="${idx}">✕</button></td>`;
+            body.appendChild(tr);
+        });
+        countBadge.textContent = rows.length + ' transaction' + (rows.length !== 1 ? 's' : '');
+        updateStats();
+    }
+
+    body.addEventListener('blur', (e) => {
+        const cell = e.target;
+        if (!cell.dataset || !cell.dataset.field || cell.tagName === 'SELECT') return;
+        const idx = parseInt(cell.dataset.idx, 10);
+        const field = cell.dataset.field;
+        let value = cell.textContent.trim();
+        if (field === 'amount' || field === 'balance') {
+            const num = parseFloat(value.replace(/,/g, ''));
+            rows[idx][field] = isNaN(num) ? (field === 'balance' ? null : 0) : num;
+        } else {
+            rows[idx][field] = value;
+        }
+        updateStats();
+    }, true);
+
+    body.addEventListener('change', (e) => {
+        if (e.target.dataset && e.target.dataset.field === 'drcr') {
+            const idx = parseInt(e.target.dataset.idx, 10);
+            rows[idx].drcr = e.target.value;
+            updateStats();
+        }
+    });
+
+    body.addEventListener('click', (e) => {
+        if (e.target.classList.contains('row-delete')) {
+            const idx = parseInt(e.target.dataset.idx, 10);
+            rows.splice(idx, 1);
+            render();
+            exportBtn.disabled = rows.length === 0;
+        }
+    });
+
+    function updateStats() {
+        const totalDebit = rows.filter(t => t.drcr === 'DR').reduce((s, t) => s + (t.amount || 0), 0);
+        const totalCredit = rows.filter(t => t.drcr === 'CR').reduce((s, t) => s + (t.amount || 0), 0);
+        document.getElementById('bankTotalCount').textContent = rows.length;
+        document.getElementById('bankTotalDebit').textContent = '₹' + fmtMoney(totalDebit);
+        document.getElementById('bankTotalCredit').textContent = '₹' + fmtMoney(totalCredit);
+        document.getElementById('bankNet').textContent = '₹' + fmtMoney(totalCredit - totalDebit);
+    }
+
+    exportBtn.addEventListener('click', () => {
+        if (rows.length === 0) return;
+        if (typeof XLSX === 'undefined') {
+            showToast('Excel library did not load — check your connection and reload the page', 'error');
+            return;
+        }
+        const sheetData = rows.map((t, i) => ({
+            'S.No': i + 1,
+            'Date': t.date || '',
+            'Description': t.name || '',
+            'Amount (₹)': t.amount || '',
+            'Dr/Cr': t.drcr || '',
+            'Balance (₹)': t.balance !== null && t.balance !== undefined ? t.balance : ''
+        }));
+        const ws = XLSX.utils.json_to_sheet(sheetData);
+        ws['!cols'] = [{ wch: 6 }, { wch: 14 }, { wch: 40 }, { wch: 14 }, { wch: 8 }, { wch: 14 }];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Bank Statement');
+        XLSX.writeFile(wb, 'bank-statement-data.xlsx');
+        showToast('Excel file downloaded', 'success');
+    });
+
+    render();
+})();
+
+/* =========================================================
+   STARTUP LIBRARY CHECK
+========================================================= */
+window.addEventListener('load', () => {
+    const missing = [];
+    if (typeof pdfjsLib === 'undefined') missing.push('PDF reader');
+    if (typeof XLSX === 'undefined') missing.push('Excel export');
+    if (missing.length > 0) {
+        showToast(missing.join(' and ') + ' failed to load. Check your connection, or open this file directly in a browser.', 'error');
+    }
+});
+</script>
+</body>
+</html>
